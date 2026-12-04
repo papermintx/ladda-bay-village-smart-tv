@@ -1,0 +1,13 @@
+.git/
+.vscode/
+.idea/
+.netlify/
+.agents/
+node_modules/
+_unused-assets/
+README.md
+Thumbs.db
+Desktop.ini
+.DS_Store
+*.log
+*.tmp
