@@ -23,6 +23,12 @@
     <div id="home-screen" class="screen active">
         <div class="background-container">
             <video id="hotel-bg" class="hotel-background" poster="assets/background/poster.webp" autoplay muted loop playsinline preload="none"></video>
+            <div id="video-loader" class="video-loader active" role="status" aria-live="polite" aria-label="Loading video stream">
+                <div class="loader-card">
+                    <div class="gold-spinner" aria-hidden="true"></div>
+                    <span class="loader-text" id="video-loader-text">LOADING STREAM...</span>
+                </div>
+            </div>
         </div>
 
         <div class="home-content">
@@ -139,6 +145,10 @@
 
         <div class="poster-viewer">
             <div class="poster-container">
+                <div id="poster-loader" class="poster-loader" aria-hidden="true">
+                    <div class="gold-spinner"></div>
+                    <span class="loader-text">LOADING...</span>
+                </div>
                 <img id="current-poster" src="" alt="Poster" class="poster-image">
             </div>
 

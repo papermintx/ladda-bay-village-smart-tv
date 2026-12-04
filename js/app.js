@@ -30,12 +30,15 @@
         backBtn: document.getElementById('back-btn'),
         categoryTitle: document.getElementById('category-title'),
         currentPoster: document.getElementById('current-poster'),
+        posterLoader: document.getElementById('poster-loader'),
         prevBtn: document.getElementById('prev-btn'),
         nextBtn: document.getElementById('next-btn'),
         indicatorContainer: document.getElementById('poster-indicator'),
         indicatorText: document.querySelector('.indicator-text'),
         indicatorDots: document.getElementById('indicator-dots'),
-        bgVideo: document.getElementById('hotel-bg')
+        bgVideo: document.getElementById('hotel-bg'),
+        videoLoader: document.getElementById('video-loader'),
+        videoLoaderText: document.getElementById('video-loader-text')
     };
 
     function init() {
@@ -67,7 +70,35 @@
         let soundOn = false;
         let hlsInstance = null;
         let fallbackTriggered = false;
+        let hasStartedPlaying = false;
+        let waitingDebounceTimer = null;
         const interactEvents = ['keydown', 'click', 'touchstart', 'pointerdown'];
+
+        function setVideoLoading(isLoading, label) {
+            if (!elements.videoLoader) return;
+            if (label && elements.videoLoaderText) {
+                elements.videoLoaderText.textContent = label;
+            }
+            elements.videoLoader.classList.toggle('active', isLoading);
+        }
+
+        function showBufferingWithDelay() {
+            if (waitingDebounceTimer) return;
+            waitingDebounceTimer = window.setTimeout(function () {
+                waitingDebounceTimer = null;
+                if (video.readyState < 3 && !video.ended) {
+                    setVideoLoading(true, hasStartedPlaying ? 'BUFFERING...' : 'LOADING STREAM...');
+                }
+            }, 200);
+        }
+
+        function hideVideoLoader() {
+            if (waitingDebounceTimer) {
+                window.clearTimeout(waitingDebounceTimer);
+                waitingDebounceTimer = null;
+            }
+            setVideoLoading(false);
+        }
 
         function safePlay() {
             try {
@@ -113,6 +144,7 @@
         function fallbackToMp4() {
             if (fallbackTriggered) return;
             fallbackTriggered = true;
+            setVideoLoading(true, 'LOADING VIDEO...');
             if (hlsInstance) {
                 hlsInstance.destroy();
                 hlsInstance = null;
@@ -123,6 +155,8 @@
         }
 
         function attachVideoSource() {
+            setVideoLoading(true, 'LOADING STREAM...');
+
             if (window.Hls && window.Hls.isSupported()) {
                 hlsInstance = new window.Hls({
                     startLevel: 0,
@@ -142,9 +176,16 @@
                     trySound();
                 });
 
+                hlsInstance.on(window.Hls.Events.FRAG_BUFFERED, function () {
+                    if (video.readyState >= 3 && !video.paused) {
+                        hideVideoLoader();
+                    }
+                });
+
                 hlsInstance.on(window.Hls.Events.ERROR, function (event, data) {
                     if (!data.fatal) return;
                     if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR) {
+                        setVideoLoading(true, 'RECONNECTING...');
                         hlsInstance.startLoad();
                     } else if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR) {
                         hlsInstance.recoverMediaError();
@@ -161,12 +202,30 @@
             }
         }
 
+        video.addEventListener('playing', function () {
+            hasStartedPlaying = true;
+            hideVideoLoader();
+            scheduleIdlePosterPrefetch();
+        });
+
+        video.addEventListener('canplay', function () {
+            if (!video.paused) {
+                hideVideoLoader();
+            }
+        });
+
+        video.addEventListener('timeupdate', function () {
+            if (video.readyState >= 3 && !video.paused) {
+                hideVideoLoader();
+            }
+        });
+
+        video.addEventListener('waiting', showBufferingWithDelay);
+        video.addEventListener('stalled', showBufferingWithDelay);
+
         attachVideoSource();
 
-        // Trigger background poster prefetch once video starts smoothly (or after 3s fallback)
-        video.addEventListener('playing', function () {
-            scheduleIdlePosterPrefetch();
-        }, { once: true });
+        // Fallback trigger for background poster prefetch
         window.setTimeout(scheduleIdlePosterPrefetch, 3000);
 
         // Watchdog to recover if TV browser pauses playback unexpectedly
@@ -190,6 +249,7 @@
             if (!fallbackTriggered) {
                 fallbackToMp4();
             } else {
+                hideVideoLoader();
                 video.classList.add('is-hidden');
             }
         });
@@ -455,11 +515,17 @@
 
         posterEl.classList.remove('loaded');
         posterEl.classList.add('loading');
+        if (elements.posterLoader) {
+            elements.posterLoader.classList.add('active');
+        }
 
         function handlePosterLoad() {
             if (token !== state.loadToken) return;
             posterEl.classList.remove('loading');
             posterEl.classList.add('loaded');
+            if (elements.posterLoader) {
+                elements.posterLoader.classList.remove('active');
+            }
             state.loadedAnimTimer = window.setTimeout(function () {
                 posterEl.classList.remove('loaded');
                 state.loadedAnimTimer = null;
@@ -470,6 +536,9 @@
         function handlePosterError() {
             if (token !== state.loadToken) return;
             posterEl.classList.remove('loading');
+            if (elements.posterLoader) {
+                elements.posterLoader.classList.remove('active');
+            }
             posterEl.alt = 'Image not available';
         }
 
