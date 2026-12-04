@@ -5,6 +5,7 @@
 .agents/
 node_modules/
 _unused-assets/
+asset-asli/
 README.md
 Thumbs.db
 Desktop.ini

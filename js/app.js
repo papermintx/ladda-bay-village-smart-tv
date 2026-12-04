@@ -154,24 +154,47 @@
             startMuted();
         }
 
+        function getBestLevelIndex(levels) {
+            if (!levels || levels.length === 0) return -1;
+            let bestIdx = 0;
+            for (let i = 1; i < levels.length; i++) {
+                const cur = levels[i];
+                const best = levels[bestIdx];
+                if (
+                    (cur.height || 0) > (best.height || 0) ||
+                    ((cur.height || 0) === (best.height || 0) && (cur.bitrate || 0) > (best.bitrate || 0))
+                ) {
+                    bestIdx = i;
+                }
+            }
+            return bestIdx;
+        }
+
         function attachVideoSource() {
             setVideoLoading(true, 'LOADING STREAM...');
 
             if (window.Hls && window.Hls.isSupported()) {
                 hlsInstance = new window.Hls({
-                    startLevel: 0,
-                    capLevelToPlayerSize: true,
-                    maxBufferLength: 15,
-                    maxMaxBufferLength: 30,
+                    startLevel: -1,
+                    capLevelToPlayerSize: false,
+                    maxBufferLength: 20,
+                    maxMaxBufferLength: 40,
                     backBufferLength: 10,
                     enableWorker: true,
-                    abrEwmaDefaultEstimate: 800000
+                    abrEwmaDefaultEstimate: 10000000
                 });
 
                 hlsInstance.loadSource(HLS_SOURCE);
                 hlsInstance.attachMedia(video);
 
                 hlsInstance.on(window.Hls.Events.MANIFEST_PARSED, function () {
+                    const bestLevel = getBestLevelIndex(hlsInstance.levels);
+                    if (bestLevel !== -1) {
+                        hlsInstance.startLevel = bestLevel;
+                        hlsInstance.currentLevel = bestLevel;
+                        hlsInstance.loadLevel = bestLevel;
+                        hlsInstance.nextLevel = bestLevel;
+                    }
                     startMuted();
                     trySound();
                 });

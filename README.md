@@ -4,7 +4,7 @@ A lightweight, static Smart TV information and promotion web interface designed 
 
 ## Performance & Streaming Architecture
 
-- **Adaptive Bitrate HLS (`master.m3u8` + `hls.light.min.js`)**: Video streams in 3-second `.ts` chunks across two tiers (`480p` fast startup + `720p` HD), automatically adapting to Wi-Fi speed with MP4 fallback.
+- **Adaptive Bitrate HLS (`master.m3u8` + `hls.light.min.js`)**: Video streams in 3-second `.ts` chunks across two HD tiers (`1080p` Full HD default + `720p` HD), locked to highest quality with MP4 fallback.
 - **Service Worker Offline/Local Cache (`sw.js`)**: Caches the app shell, local fonts, poster WebP images, and HLS video segments on the TV so repeat openings and loops play instantly with zero re-buffering.
 - **Self-Hosted Montserrat Fonts**: Served directly from `assets/fonts/` as `.woff2` with zero external DNS lookups.
 - **WebP Posters & Smart Preloading**: All posters are WebP-compressed with idle background prefetching of first category slides plus adjacent-slide preloading.

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ladda-bay-v3';
+const CACHE_NAME = 'ladda-bay-v5';
 
 const SHELL_ASSETS = [
     '/',
