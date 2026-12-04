@@ -9,13 +9,12 @@
     <title>Ladda Bay Village</title>
 
     <link rel="icon" type="image/png" href="assets/icons/favicon.png">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-
     <link rel="preload" as="style" href="css/style.css">
+    <link rel="preload" as="font" type="font/woff2" href="assets/fonts/montserrat-600.woff2" crossorigin>
+    <link rel="preload" as="image" href="assets/background/poster.webp">
     <link rel="stylesheet" href="css/style.css">
-    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
 
+    <script src="js/vendor/hls.light.min.js" defer></script>
     <script src="js/config.js" defer></script>
     <script src="js/app.js" defer></script>
 </head>
@@ -23,7 +22,7 @@
     <!-- HOME SCREEN -->
     <div id="home-screen" class="screen active">
         <div class="background-container">
-            <video id="hotel-bg" class="hotel-background" src="assets/background/video.mp4" poster="assets/background/poster.webp" autoplay muted loop playsinline preload="metadata"></video>
+            <video id="hotel-bg" class="hotel-background" poster="assets/background/poster.webp" autoplay muted loop playsinline preload="none"></video>
         </div>
 
         <div class="home-content">

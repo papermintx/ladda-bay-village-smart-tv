@@ -1,10 +1,13 @@
 /**
- * Hotel TV Interface - Remote Control Navigation & Media Controller
+ * Hotel TV Interface - Adaptive HLS Streaming, Smart Preloading & Remote Navigation
  * Target: 32" Polytron Smart TV (1366x768)
  */
 
 (function () {
     'use strict';
+
+    const HLS_SOURCE = 'assets/background/hls/master.m3u8';
+    const MP4_FALLBACK = 'assets/background/video.mp4';
 
     const categories = (window.LaddaBayConfig && window.LaddaBayConfig.categories) || {};
 
@@ -14,7 +17,8 @@
         currentPosterIndex: 0,
         focusedNavIndex: 0,
         loadToken: 0,
-        loadedAnimTimer: null
+        loadedAnimTimer: null,
+        prefetchStarted: false
     };
 
     const preloadedImages = new Map();
@@ -35,13 +39,25 @@
     };
 
     function init() {
+        registerServiceWorker();
         setupEventListeners();
         focusNavigation(0);
         setupBackgroundVideo();
     }
 
     // ========================================
-    // BACKGROUND VIDEO & AUTOPLAY AUDIO
+    // SERVICE WORKER REGISTRATION
+    // ========================================
+
+    function registerServiceWorker() {
+        if (!('serviceWorker' in navigator)) return;
+        window.addEventListener('load', function () {
+            navigator.serviceWorker.register('/sw.js').catch(function () {});
+        });
+    }
+
+    // ========================================
+    // ADAPTIVE HLS VIDEO & AUDIO CONTROLLER
     // ========================================
 
     function setupBackgroundVideo() {
@@ -49,6 +65,8 @@
         if (!video) return;
 
         let soundOn = false;
+        let hlsInstance = null;
+        let fallbackTriggered = false;
         const interactEvents = ['keydown', 'click', 'touchstart', 'pointerdown'];
 
         function safePlay() {
@@ -92,9 +110,64 @@
             }
         }
 
-        // Start muted first so autoplay succeeds reliably
-        startMuted();
-        trySound();
+        function fallbackToMp4() {
+            if (fallbackTriggered) return;
+            fallbackTriggered = true;
+            if (hlsInstance) {
+                hlsInstance.destroy();
+                hlsInstance = null;
+            }
+            video.src = MP4_FALLBACK;
+            video.load();
+            startMuted();
+        }
+
+        function attachVideoSource() {
+            if (window.Hls && window.Hls.isSupported()) {
+                hlsInstance = new window.Hls({
+                    startLevel: 0,
+                    capLevelToPlayerSize: true,
+                    maxBufferLength: 15,
+                    maxMaxBufferLength: 30,
+                    backBufferLength: 10,
+                    enableWorker: true,
+                    abrEwmaDefaultEstimate: 800000
+                });
+
+                hlsInstance.loadSource(HLS_SOURCE);
+                hlsInstance.attachMedia(video);
+
+                hlsInstance.on(window.Hls.Events.MANIFEST_PARSED, function () {
+                    startMuted();
+                    trySound();
+                });
+
+                hlsInstance.on(window.Hls.Events.ERROR, function (event, data) {
+                    if (!data.fatal) return;
+                    if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR) {
+                        hlsInstance.startLoad();
+                    } else if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR) {
+                        hlsInstance.recoverMediaError();
+                    } else {
+                        fallbackToMp4();
+                    }
+                });
+            } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+                video.src = HLS_SOURCE;
+                startMuted();
+                trySound();
+            } else {
+                fallbackToMp4();
+            }
+        }
+
+        attachVideoSource();
+
+        // Trigger background poster prefetch once video starts smoothly (or after 3s fallback)
+        video.addEventListener('playing', function () {
+            scheduleIdlePosterPrefetch();
+        }, { once: true });
+        window.setTimeout(scheduleIdlePosterPrefetch, 3000);
 
         // Watchdog to recover if TV browser pauses playback unexpectedly
         window.setInterval(function () {
@@ -114,8 +187,49 @@
         });
 
         video.addEventListener('error', function () {
-            video.classList.add('is-hidden');
+            if (!fallbackTriggered) {
+                fallbackToMp4();
+            } else {
+                video.classList.add('is-hidden');
+            }
         });
+    }
+
+    // ========================================
+    // IDLE BACKGROUND POSTER PREFETCHING
+    // ========================================
+
+    function scheduleIdlePosterPrefetch() {
+        if (state.prefetchStarted) return;
+        state.prefetchStarted = true;
+
+        const firstPosters = [];
+        Object.keys(categories).forEach(function (key) {
+            const list = categories[key].posters;
+            if (list && list.length > 0) {
+                firstPosters.push(list[0]);
+            }
+        });
+
+        let cursor = 0;
+        function prefetchNext() {
+            if (cursor >= firstPosters.length) return;
+            preloadPoster(firstPosters[cursor]);
+            cursor += 1;
+            window.setTimeout(function () {
+                if (typeof window.requestIdleCallback === 'function') {
+                    window.requestIdleCallback(prefetchNext, { timeout: 1000 });
+                } else {
+                    prefetchNext();
+                }
+            }, 250);
+        }
+
+        if (typeof window.requestIdleCallback === 'function') {
+            window.requestIdleCallback(prefetchNext, { timeout: 1500 });
+        } else {
+            window.setTimeout(prefetchNext, 600);
+        }
     }
 
     // ========================================
@@ -315,10 +429,14 @@
 
     function preloadAdjacentPosters(posters, index) {
         if (posters.length <= 1) return;
-        const nextIndex = (index + 1) % posters.length;
-        const prevIndex = (index - 1 + posters.length) % posters.length;
-        preloadPoster(posters[nextIndex]);
-        preloadPoster(posters[prevIndex]);
+        const next1 = (index + 1) % posters.length;
+        const prev1 = (index - 1 + posters.length) % posters.length;
+        preloadPoster(posters[next1]);
+        preloadPoster(posters[prev1]);
+        if (posters.length > 2) {
+            const next2 = (index + 2) % posters.length;
+            preloadPoster(posters[next2]);
+        }
     }
 
     function loadPoster(index) {
