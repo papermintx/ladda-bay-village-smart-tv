@@ -72,7 +72,11 @@
         let fallbackTriggered = false;
         let hasStartedPlaying = false;
         let waitingDebounceTimer = null;
-        const interactEvents = ['keydown', 'click', 'touchstart', 'pointerdown'];
+        const interactEvents = ['keydown', 'keyup', 'click', 'touchstart', 'pointerdown', 'mousedown'];
+
+        video.defaultMuted = false;
+        video.muted = false;
+        video.volume = 1;
 
         function setVideoLoading(isLoading, label) {
             if (!elements.videoLoader) return;
@@ -100,7 +104,15 @@
             setVideoLoading(false);
         }
 
-        function safePlay() {
+        function removeInteractListeners() {
+            interactEvents.forEach(function (ev) {
+                document.removeEventListener(ev, onInteract, true);
+            });
+        }
+
+        function startMuted() {
+            video.muted = true;
+            video.volume = 1;
             try {
                 const promise = video.play();
                 if (promise && typeof promise.catch === 'function') {
@@ -109,35 +121,45 @@
             } catch (e) {}
         }
 
-        function startMuted() {
-            video.muted = true;
-            video.volume = 1;
-            safePlay();
-        }
-
-        function removeInteractListeners() {
-            interactEvents.forEach(function (ev) {
-                document.removeEventListener(ev, onInteract);
-            });
-        }
-
-        function trySound() {
+        function playWithSound() {
+            video.defaultMuted = false;
             video.muted = false;
             video.volume = 1;
-            safePlay();
-            window.setTimeout(function () {
-                if (video.paused) {
-                    startMuted();
-                } else if (!video.muted) {
-                    soundOn = true;
-                    removeInteractListeners();
+
+            try {
+                const promise = video.play();
+                if (promise && typeof promise.then === 'function') {
+                    promise.then(function () {
+                        if (!video.paused && !video.muted) {
+                            soundOn = true;
+                            removeInteractListeners();
+                        } else if (video.paused) {
+                            startMuted();
+                        }
+                    }).catch(function () {
+                        soundOn = false;
+                        startMuted();
+                    });
+                } else {
+                    window.setTimeout(function () {
+                        if (video.paused) {
+                            soundOn = false;
+                            startMuted();
+                        } else if (!video.muted) {
+                            soundOn = true;
+                            removeInteractListeners();
+                        }
+                    }, 300);
                 }
-            }, 300);
+            } catch (e) {
+                soundOn = false;
+                startMuted();
+            }
         }
 
         function onInteract() {
-            if (!soundOn) {
-                trySound();
+            if (!soundOn || video.muted || video.paused) {
+                playWithSound();
             }
         }
 
@@ -151,7 +173,7 @@
             }
             video.src = MP4_FALLBACK;
             video.load();
-            startMuted();
+            playWithSound();
         }
 
         function getBestLevelIndex(levels) {
@@ -195,8 +217,7 @@
                         hlsInstance.loadLevel = bestLevel;
                         hlsInstance.nextLevel = bestLevel;
                     }
-                    startMuted();
-                    trySound();
+                    playWithSound();
                 });
 
                 hlsInstance.on(window.Hls.Events.FRAG_BUFFERED, function () {
@@ -218,8 +239,7 @@
                 });
             } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
                 video.src = HLS_SOURCE;
-                startMuted();
-                trySound();
+                playWithSound();
             } else {
                 fallbackToMp4();
             }
@@ -228,6 +248,10 @@
         video.addEventListener('playing', function () {
             hasStartedPlaying = true;
             hideVideoLoader();
+            if (!video.muted) {
+                soundOn = true;
+                removeInteractListeners();
+            }
             scheduleIdlePosterPrefetch();
         });
 
@@ -251,20 +275,24 @@
         // Fallback trigger for background poster prefetch
         window.setTimeout(scheduleIdlePosterPrefetch, 3000);
 
-        // Watchdog to recover if TV browser pauses playback unexpectedly
+        // Watchdog to recover if TV browser pauses playback or loses audio unexpectedly
         window.setInterval(function () {
-            if (!document.hidden && video.paused && !video.seeking && !video.ended) {
-                startMuted();
+            if (document.hidden) return;
+            if (video.paused && !video.seeking && !video.ended) {
+                playWithSound();
+            } else if (soundOn && video.muted) {
+                video.muted = false;
+                video.volume = 1;
             }
         }, 2000);
 
         interactEvents.forEach(function (ev) {
-            document.addEventListener(ev, onInteract, { passive: true });
+            document.addEventListener(ev, onInteract, { capture: true, passive: true });
         });
 
         document.addEventListener('visibilitychange', function () {
-            if (!document.hidden && video.paused) {
-                startMuted();
+            if (!document.hidden && (video.paused || (soundOn && video.muted))) {
+                playWithSound();
             }
         });
 
